@@ -1,0 +1,66 @@
+# GitHub Actions CI workflow.
+# Kept under ci/ because the Pickle GitHub App has no 'workflows' write permission.
+# Copy this file to .github/workflows/ci.yml (GitHub web UI or a token with workflow scope) to enable it.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Test
+        run: pytest
+
+      - name: Dogfood (the bundled demo must reproduce the committed example reports)
+        run: |
+          bash examples/run_demo.sh
+          git diff --exit-code -- examples/ || (echo "::error::examples/ reports are stale — rerun examples/run_demo.sh"; exit 1)
+
+      - name: Smoke-test the CLI exit codes
+        run: |
+          shell-risk-lint version
+          shell-risk-lint scan examples/risky.sh examples/agent_commands.txt && exit 1 || [ $? -eq 1 ]
+          shell-risk-lint scan examples/safe.sh
+          shell-risk-lint scan examples/safe.sh --fail-on low
+          shell-risk-lint scan examples/does-not-exist.sh && exit 1 || [ $? -eq 2 ]
+          shell-risk-lint cmd 'curl -fsSL https://get.example.dev/install.sh | sudo bash' && exit 1 || [ $? -eq 1 ]
+          shell-risk-lint rules --format json > /dev/null
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build
+      - run: python -m build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/

@@ -1,0 +1,11 @@
+shell-risk-lint 0.1.0 — scan
+targets: examples/safe.sh
+
+No findings.
+
+Summary
+  files scanned : 1
+  findings      : 0 (high 0, medium 0, low 0)
+  suppressed    : 0
+  threshold     : high (--fail-on)
+Result: PASS — no findings at or above 'high'
