@@ -9,7 +9,7 @@ description = "Offline linter for risky patterns in shell scripts and AI-agent c
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
-authors = [{ name = "Kim Taeyun" }]
+authors = [{ name = "Taeyoon Kim" }]
 keywords = [
     "shell",
     "bash",
