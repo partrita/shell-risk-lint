@@ -1,4 +1,4 @@
-shell-risk-lint 0.1.0 — scan
+shell-risk-lint 0.2.0 — scan
 targets: examples/safe.sh
 
 No findings.

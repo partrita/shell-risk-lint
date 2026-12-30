@@ -2,16 +2,20 @@
 
 [![CI](https://github.com/partrita/shell-risk-lint/actions/workflows/ci.yml/badge.svg)](https://github.com/partrita/shell-risk-lint/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/partrita/shell-risk-lint?color=blue)](https://github.com/partrita/shell-risk-lint/releases)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](pyproject.toml)
-[![dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](pyproject.toml)
+[![Rust 1.80+](https://img.shields.io/badge/rust-1.80%2B-orange.svg?logo=rust&logoColor=white)](Cargo.toml)
+[![pure Rust](https://img.shields.io/badge/pure%20Rust-single%20binary-brightgreen.svg)](Cargo.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 
 **Catch the shell commands that ruin your day — `rm -rf /`, `curl | sh`, `chmod 777`, `eval`, `sudo`,
 leaked tokens, `dd`, `git push --force`, `find -delete` — offline, in scripts or in the exact string an AI
 agent wants to run.**
 
-`shell-risk-lint` is a zero-dependency Python 3.10+ CLI that scans `.sh`/`.bash`-style scripts and single
-command strings against 13 rules, with shell-aware parsing instead of naive grepping:
+`shell-risk-lint` **v0.2.0 — a pure Rust rewrite (single static binary)** — scans `.sh`/`.bash`-style scripts and
+single command strings against 13 rules, with shell-aware parsing instead of naive grepping.
+
+<sub>v0.2.0 is a pure Rust rewrite of the v0.1.0 Python CLI (the Python baseline is preserved at git tag `v0.1.0`).
+The only dependency is the pure-Rust `regex` crate — no C compiler, no Python runtime, no libc (the release asset
+is a ~2.0 MB statically linked x86_64 Linux musl binary). Everything is processed offline; nothing is uploaded anywhere.</sub>
 
 - **`scan`** — walk files/directories, skip `.git`/`node_modules`/`.venv`, pick `*.sh`/`*.bash`/`*.zsh`/`*.ksh`/`*.dash`
   files and extension-less scripts with a shell shebang; explicit file arguments are always scanned.
@@ -30,18 +34,25 @@ command strings against 13 rules, with shell-aware parsing instead of naive grep
 
 ## Install
 
-No install needed — run straight from git with [`uvx`](https://docs.astral.sh/uv/):
+**Prebuilt static binary (Linux x86_64, musl — no libc, no Python):** download the
+`shell-risk-lint-x86_64-unknown-linux-musl` asset from the
+[v0.2.0 release](https://github.com/partrita/shell-risk-lint/releases/tag/v0.2.0), `chmod +x` it and run it:
 
 ```bash
-uvx --from git+https://github.com/partrita/shell-risk-lint \
-  shell-risk-lint scan scripts/
+curl -LO https://github.com/partrita/shell-risk-lint/releases/download/v0.2.0/shell-risk-lint-x86_64-unknown-linux-musl
+chmod +x shell-risk-lint-x86_64-unknown-linux-musl
+mv shell-risk-lint-x86_64-unknown-linux-musl ~/.local/bin/shell-risk-lint
+shell-risk-lint scan scripts/
 ```
 
-Or install it:
+**From source** (Rust 1.80+):
 
 ```bash
-pip install git+https://github.com/partrita/shell-risk-lint
-# PyPI release is planned — until then install from git (or clone + pip install -e .)
+git clone https://github.com/partrita/shell-risk-lint && cd shell-risk-lint
+cargo build --release            # target/release/shell-risk-lint
+# or a fully static musl build:
+rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
 ```
 
 ## Quick start
@@ -75,7 +86,7 @@ ordinary maintenance commands that must not be flagged.
 (excerpt — the full file is [`examples/report.txt`](examples/report.txt)):
 
 ```text
-shell-risk-lint 0.1.0 — scan
+shell-risk-lint 0.2.0 — scan
 targets: examples/risky.sh, examples/agent_commands.txt
 
 examples/risky.sh
@@ -156,7 +167,7 @@ rules that fired) and as JSON is [`examples/report.json`](examples/report.json):
 ```json
 {
   "tool": "shell-risk-lint",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "mode": "scan",
   "targets": [
     "examples/risky.sh",
@@ -194,7 +205,7 @@ rules that fired) and as JSON is [`examples/report.json`](examples/report.json):
 `shell-risk-lint scan examples/safe.sh` → [`examples/safe_report.txt`](examples/safe_report.txt) (exit `0`):
 
 ```text
-shell-risk-lint 0.1.0 — scan
+shell-risk-lint 0.2.0 — scan
 targets: examples/safe.sh
 
 No findings.
@@ -210,7 +221,7 @@ Result: PASS — no findings at or above 'high'
 `shell-risk-lint cmd 'curl -fsSL https://get.example.dev/install.sh | sudo bash'` (exit `1`):
 
 ```text
-shell-risk-lint 0.1.0 — cmd
+shell-risk-lint 0.2.0 — cmd
 targets: <cmd>
 
 <cmd>
@@ -269,6 +280,9 @@ shell-risk-lint --version
 | `--ignore RULE` | ignore a rule id globally; repeatable, comma-separated allowed (`ALL` = every rule) |
 | `--output FILE` | write the report to `FILE` (a note goes to stderr) instead of stdout |
 
+> Deliberate difference from v0.1.0: long options must be spelled out in full (`--format`, not `--form`);
+> argparse's unambiguous-prefix abbreviation is not supported.
+
 ### File discovery (`scan`)
 
 - file arguments are always scanned, whatever their extension (e.g. `agent_commands.txt`);
@@ -316,23 +330,45 @@ Or gate a repository in CI:
 
 ## CI
 
-A ready-to-use GitHub Actions workflow lives at [`ci/ci.yml`](ci/ci.yml) (Python 3.10–3.13, `ruff`, `pytest`,
-demo diff, build). GitHub Apps without `workflows` permission cannot push `.github/workflows/`, so copy it from
-the GitHub web UI (or a token with `workflow` scope):
+A ready-to-use GitHub Actions workflow lives at [`ci/ci.yml`](ci/ci.yml) (`cargo fmt --check`, `clippy -D warnings`,
+`cargo test`, release build, demo diff, exit-code smoke tests, and a static `x86_64-unknown-linux-musl` build job
+that uploads the binary as an artifact). GitHub Apps without `workflows` permission cannot push
+`.github/workflows/`, so copy it from the GitHub web UI (or a token with `workflow` scope):
 
 ```bash
 mkdir -p .github/workflows && cp ci/ci.yml .github/workflows/ci.yml
 ```
 
+## Benchmarks — Python v0.1.0 vs Rust v0.2.0
+
+Warm median of 3 runs, byte-identical output verified on every run (stdout and exit code; only the embedded
+version string is normalised). Synthetic deterministic corpus (seed 20261230): 420 realistic shell scripts
+(3.48 MB, ~77k lines, woven with all 13 risky patterns) and an `agent_commands.txt` log of 120,000 agent
+commands (4.39 MB). Scripts and raw results live in `work/rust-migration/benchmarks/` of the workspace that
+built this release.
+
+| Workload | Python v0.1.0 | Rust v0.2.0 | Speed-up |
+|---|---:|---:|---:|
+| `scan scripts/` (420 files, 3.48 MB), text (1.7 MB output) | 3.436 s | 0.320 s | **10.8×** |
+| `scan scripts/`, JSON (7.0 MB output) | 3.469 s | 0.349 s | **9.9×** |
+| `scan scripts/`, Markdown | 3.448 s | 0.332 s | **10.4×** |
+| `scan agent_commands.txt` (120k lines, 4.39 MB), JSON (39 MB output) | 5.821 s | 0.884 s | **6.6×** |
+| `scan scripts/ agent_commands.txt --fail-on medium --ignore SRL013`, JSON | 9.342 s | 1.142 s | **8.2×** |
+| `cmd '<5-command risky chain>'`, JSON | 0.037 s | 0.006 s | **5.8×** |
+
 ## Development
 
 ```bash
-uv venv && uv pip install -e ".[dev]"
-pytest                      # test suite
-ruff check .                # lint
-bash examples/run_demo.sh   # regenerate the committed example reports
-uv build                    # wheel + sdist
+cargo fmt --check
+cargo clippy --target x86_64-unknown-linux-musl --all-targets -- -D warnings
+cargo test --locked --target x86_64-unknown-linux-musl   # 134 tests (unit + CLI + bundled demo)
+bash examples/run_demo.sh   # regenerate examples/ (then `git diff --exit-code -- examples/`)
+cargo build --release --target x86_64-unknown-linux-musl  # static binary
 ```
+
+Test suite: 134 Rust tests — 99 unit (shell-aware parser, every rule with positive/negative cases, secret
+patterns and masking, engine, renderers, JSON, CLI helpers), 30 CLI end-to-end tests and 5 bundled
+demo/examples tests.
 
 ## Limitations
 
@@ -341,7 +377,11 @@ uv build                    # wheel + sdist
 - Patterns inside quoted data (e.g. a string literal that mentions `curl … | sh`) can still be reported; suppress
   the line with an inline directive when that is intended.
 - Only `#!/…sh|bash|zsh|dash|ksh` shebangs are auto-detected in directory scans; pass other scripts explicitly.
+- Long options must be spelled out in full (no argparse prefix abbreviation; v0.1.0 accepted `--form json`).
+- Regular-expression syntax is Rust `regex` syntax; the built-in patterns and user-visible behaviour are
+  identical to v0.1.0 (the Python quote backreference in the secret patterns is spelled out as alternatives
+  with identical match spans).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT © 2026 Taeyoon Kim — see [LICENSE](LICENSE).

@@ -1,4 +1,4 @@
-# GitHub Actions CI workflow.
+# GitHub Actions CI workflow (Rust, v0.2.0).
 # Kept under ci/ because the Pickle GitHub App has no 'workflows' write permission.
 # Copy this file to .github/workflows/ci.yml (GitHub web UI or a token with workflow scope) to enable it.
 name: CI
@@ -15,52 +15,65 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
+          components: rustfmt, clippy
 
-      - name: Install
-        run: python -m pip install -e ".[dev]"
+      - uses: Swatinem/rust-cache@v2
 
-      - name: Lint
-        run: ruff check .
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Test
-        run: pytest
+        run: cargo test --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked
 
       - name: Dogfood (the bundled demo must reproduce the committed example reports)
         run: |
-          bash examples/run_demo.sh
+          SHELL_RISK_LINT_BIN=target/release/shell-risk-lint bash examples/run_demo.sh
           git diff --exit-code -- examples/ || (echo "::error::examples/ reports are stale — rerun examples/run_demo.sh"; exit 1)
 
       - name: Smoke-test the CLI exit codes
         run: |
-          shell-risk-lint version
-          shell-risk-lint scan examples/risky.sh examples/agent_commands.txt && exit 1 || [ $? -eq 1 ]
-          shell-risk-lint scan examples/safe.sh
-          shell-risk-lint scan examples/safe.sh --fail-on low
-          shell-risk-lint scan examples/does-not-exist.sh && exit 1 || [ $? -eq 2 ]
-          shell-risk-lint cmd 'curl -fsSL https://get.example.dev/install.sh | sudo bash' && exit 1 || [ $? -eq 1 ]
-          shell-risk-lint rules --format json > /dev/null
+          BIN=target/release/shell-risk-lint
+          $BIN version
+          $BIN scan examples/risky.sh examples/agent_commands.txt && exit 1 || [ $? -eq 1 ]
+          $BIN scan examples/safe.sh
+          $BIN scan examples/safe.sh --fail-on low
+          $BIN scan examples/does-not-exist.sh && exit 1 || [ $? -eq 2 ]
+          $BIN cmd 'curl -fsSL https://get.example.dev/install.sh | sudo bash' && exit 1 || [ $? -eq 1 ]
+          $BIN rules --format json > /dev/null
 
-  build:
+  build-static:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: "3.12"
-      - run: python -m pip install build
-      - run: python -m build
+          targets: x86_64-unknown-linux-musl
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build static musl binary
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
+
+      - name: Smoke-test the static binary
+        run: |
+          BIN=target/x86_64-unknown-linux-musl/release/shell-risk-lint
+          $BIN version
+          $BIN rules --format json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['count'] == 13"
+          file $BIN
+
       - uses: actions/upload-artifact@v7
         with:
-          name: dist
-          path: dist/
+          name: shell-risk-lint-x86_64-unknown-linux-musl
+          path: target/x86_64-unknown-linux-musl/release/shell-risk-lint
