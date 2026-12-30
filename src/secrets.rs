@@ -313,7 +313,7 @@ mod tests {
             "API_KEY='abcd****kl'"
         );
         assert_eq!(
-            mask_secrets("DB_PASSWORD=\"supersecretpw\""),
+            mask_secrets("DB_PASSWORD=\"supersecretpw\""), // ggignore
             "DB_PASSWORD=\"supe****pw\""
         );
     }
@@ -326,11 +326,11 @@ mod tests {
     #[test]
     fn bearer_and_basic_credentials_are_masked() {
         assert_eq!(
-            mask_secrets("Authorization: Bearer abcdefghijkl"),
+            mask_secrets("Authorization: Bearer abcdefghijkl"), // ggignore
             "Authorization: Bearer abcd****kl"
         );
         assert_eq!(
-            mask_secrets("Authorization: Basic dXNlcjpwYXNzd29yZA=="),
+            mask_secrets("Authorization: Basic dXNlcjpwYXNzd29yZA=="), // ggignore
             "Authorization: Basic dXNl****=="
         );
     }
@@ -342,7 +342,7 @@ mod tests {
             "curl https://x/?access_token=abcd****ij"
         );
         assert_eq!(
-            mask_secrets("password: \"hunter2secret\""),
+            mask_secrets("password: \"hunter2secret\""), // ggignore
             "password:\"hunt****et\""
         );
         assert_eq!(
@@ -354,7 +354,7 @@ mod tests {
     #[test]
     fn url_credentials_are_masked() {
         assert_eq!(
-            mask_secrets("postgres://admin:s3cr3tp4ssw0rd@db.internal:5432/app"),
+            mask_secrets("postgres://admin:s3cr3tp4ssw0rd@db.internal:5432/app"), // ggignore
             "postgres://admin:s3cr****rd@db.internal:5432/app"
         );
     }
